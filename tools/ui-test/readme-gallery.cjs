@@ -5,9 +5,9 @@ const fs=require('node:fs');
 const path=require('node:path');
 const http=require('node:http');
 const dist=path.resolve('source/frontend/dist');
-const output=path.resolve('docs/images/drive-account-v1.2.0');
+const output=path.resolve('docs/images/drive-account-v2.0.0');
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'};
-const watermark=`body::after{content:'DEMONSTRAÇÃO SIMULADA · HLDRIVE 1.2.0-dev.1 · SEM CONEXÃO REAL COM GOOGLE OU PS5';position:fixed;bottom:0;left:0;right:0;height:34px;display:grid;place-items:center;z-index:99999;background:#122945;color:#d8ecff;border-top:1px solid #4d94e4;font:600 12px system-ui;letter-spacing:.5px;pointer-events:none}`;
+const watermark=`body::after{content:'DEMONSTRAÇÃO SIMULADA · HLDRIVE 2.0.0 · SEM CONEXÃO REAL COM GOOGLE OU PS5';position:fixed;bottom:0;left:0;right:0;height:34px;display:grid;place-items:center;z-index:99999;background:#122945;color:#d8ecff;border-top:1px solid #4d94e4;font:600 12px system-ui;letter-spacing:.5px;pointer-events:none}`;
 const googleIllustration=`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Abertura do Google — ilustração</title><style>
 *{box-sizing:border-box}body{margin:0;background:#edf2f8;font:16px system-ui;color:#1f2937}.intro{padding:38px 60px;background:#101b2d;color:#fff}.tag{color:#8dbaff;font-size:13px;font-weight:700;letter-spacing:2px}h1{font-size:32px;margin:12px 0}.intro p{margin:10px 0;color:#bccadd;max-width:1000px;line-height:1.6}.browser{margin:42px 60px;background:white;border:1px solid #d1d9e6;border-radius:18px;box-shadow:0 20px 80px #16345c15;overflow:hidden}.bar{display:flex;align-items:center;gap:14px;padding:18px 24px;background:#f7f9fc;border-bottom:1px solid #e2e7ef;font-size:14px}.dots{color:#8d99ac;letter-spacing:5px}.address{background:#e8edf5;border-radius:24px;padding:9px 20px;flex:1}.illustration{color:#5a6372;font-size:12px;font-weight:700}.content{display:grid;grid-template-columns:1fr 1fr;gap:55px;padding:65px 60px 55px}.google{font-size:34px;font-weight:600;letter-spacing:-2px}.blue{color:#4285f4}.red{color:#ea4335}.yellow{color:#d59d00}.green{color:#34a853}h2{font-weight:500;font-size:32px;margin:25px 0 15px}.account{border:1px solid #d6dce5;border-radius:14px;padding:24px;display:flex;gap:16px;align-items:center;margin-top:18px}.avatar{background:#e5edff;color:#285bb2;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-weight:700}.muted{color:#697386;font-size:14px;margin-top:5px}.note{margin:0 60px 48px;padding:22px 26px;background:#eef4ff;border-radius:12px;line-height:1.7;font-size:15px}.steps{display:flex;gap:12px;margin:24px 60px 50px}.step{flex:1;padding:20px;border:1px solid #d2dcec;border-radius:12px;background:white;font-size:14px;line-height:1.7}.step b{display:block;color:#285bb2;margin-bottom:4px}${watermark}</style>
 <header class="intro"><div class="tag">ABERTURA DO GOOGLE NO NAVEGADOR DO PS5 · ILUSTRAÇÃO</div><h1>Autorize a conta e volte ao HLDRIVE</h1><p>O botão “Conectar conta no PS5” solicita a abertura do domínio oficial do Google no console. Esta imagem ilustra o fluxo; não é uma captura do navegador do PS5.</p></header>
@@ -44,7 +44,7 @@ const googleIllustration=`<!doctype html><html lang="pt-BR"><meta charset="utf-8
     }
     return route.abort();
    }
-   if(url.pathname==='/api/status')return route.fulfill({json:{name:'HLDRIVE',version:'1.2.0-dev.1'}});
+   if(url.pathname==='/api/status')return route.fulfill({json:{name:'HLDRIVE',version:'2.0.0'}});
    if(url.pathname==='/api/drive/auth/status')return route.fulfill({json:{configured:true,connected,pending:false}});
    if(url.pathname==='/api/drive/config')return route.fulfill({json:{url:''}});
    if(url.pathname==='/api/drive/jobs')return route.fulfill({json:{jobs}});
@@ -83,7 +83,7 @@ const googleIllustration=`<!doctype html><html lang="pt-BR"><meta charset="utf-8
   await capture('07-install-completed.png');
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);assert.deepEqual(mutations,['/api/drive/install']);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-  fs.writeFileSync(path.join(output,'manifest.json'),JSON.stringify({version:'1.2.0-dev.1',simulated:true,googleOpening:'Local illustration, not a PS5 or Google screenshot',screenshots,externalRequests:0,realDownloads:0,realInstalls:0},null,2)+'\n');
+  fs.writeFileSync(path.join(output,'manifest.json'),JSON.stringify({version:'2.0.0',simulated:true,googleOpening:'Local illustration, not a PS5 or Google screenshot',screenshots,externalRequests:0,realDownloads:0,realInstalls:0},null,2)+'\n');
   console.log(`README gallery: ${screenshots.length} screenshots, watermarked simulations; no external requests, downloads or installations.`);
  }finally{if(browser)await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1});

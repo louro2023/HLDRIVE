@@ -1,5 +1,13 @@
 # Histórico de alterações
 
+## v2.0.0 — 2026-12-07 — pré-release
+
+- Versão 2.0 na interface, backend e metadados do atalho de Mídia, com ELF recompilado.
+- Dependências de build atualizadas dentro das faixas compatíveis; auditoria npm sem vulnerabilidades reportadas após a atualização.
+- Fluxo OAuth, download privado e instalação de PKG da prévia 1.2.0-dev.1 reunidos nesta pré-release.
+- README reorganizado com download da 2.0, configuração, uso, sete capturas simuladas e limites de validação.
+- A mudança de versão não confirma funcionamento adicional no PS5; autorização OAuth e instalação reais permanecem pendentes.
+
 ## v1.2.0-dev.1 — 2026-12-07 — compilação de desenvolvimento
 
 - Autorização OAuth com cliente próprio, retorno local no PS5, PKCE S256 e renovação de acesso.

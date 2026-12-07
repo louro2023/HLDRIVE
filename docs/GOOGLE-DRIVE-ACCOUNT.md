@@ -1,4 +1,4 @@
-# Conta Google Drive e instalação de PKG — 1.2.0-dev.1
+# Conta Google Drive e instalação de PKG — 2.0.0
 
 Esta compilação de desenvolvimento adiciona autorização OAuth, navegação em pastas privadas e instalação de PKGs baixados. A compilação e os testes locais não comprovam que o Google autorizará o navegador do PS5 nem que o instalador aceitará o pacote no seu firmware. Ainda é necessário testar no console.
 
