@@ -1,5 +1,21 @@
 # Histórico de alterações
 
+## v1.1.5-rc.1 — 2026-12-07 — compilação local para validação no console
+
+- Pop-up do Drive no dispositivo em uso e abertura nativa do navegador no PS5.
+- Recuperação de segmentos após falhas transitórias, preservando os bytes gravados e verificando novamente a identidade do arquivo.
+- Redução de conexões e redistribuição dos intervalos recusados após HTTP 429/503.
+- Confirmação inicial do Drive com `confirm=t`, preservando o tratamento de avisos e chaves de recurso.
+- Validação da conclusão por segmentos e quantidade total de bytes, inclusive após cancelamento.
+- Build Windows com distribuição WSL selecionável; testes antigos de ciclo de vida e atalho atualizados.
+- Ganho de velocidade e funcionamento no PS5 ainda dependem de teste no console.
+
+## v1.1.4-rc.1 — 2026-10-29 — teste local preparado
+
+- Adicionado teste manual do login oficial Google no navegador do PS5, acessível na aba Google Drive.
+- Instruções de confirmação no celular e retorno ao HLDRIVE. O teste não conecta a conta ao payload nem habilita uploads; a compatibilidade OAuth ainda precisa de validação com cliente próprio.
+- Mantido o limite experimental de 48 conexões da 1.1.3-rc.1.
+
 ## v1.1.3-rc.1 — 2026-10-28 — pré-release
 
 - Limite experimental triplicado de 16 para 48 conexões por arquivo elegível, mantendo segmentos de 8 MiB. Desempenho no PS5 pendente de teste.

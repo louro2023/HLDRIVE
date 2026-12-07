@@ -30,7 +30,30 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
             pass  # Expected when a probe/cancel rejects the response.
 
+    throttle_lock = threading.Lock()
+    throttle_active = 0
+
     def do_GET(self):
+        mode = self.path.lstrip('/')
+        if mode in ('throttle', 'busy'):
+            with Handler.throttle_lock:
+                refused = mode == 'busy' or Handler.throttle_active >= 3
+                if not refused:
+                    Handler.throttle_active += 1
+            if refused:
+                self.send_response(429 if mode == 'throttle' else 503)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
+            try:
+                self.stream_get()
+            finally:
+                with Handler.throttle_lock:
+                    Handler.throttle_active -= 1
+        else:
+            self.stream_get()
+
+    def stream_get(self):
         mode = self.path.lstrip('/')
         if mode == 'redirect':
             self.send_response(302)
@@ -38,7 +61,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header('Content-Length', '0')
             self.end_headers()
             return
-        total = 2 * 1024 * 1024 + 123 if mode == 'small' else TOTAL
+        total = 2 * 1024 * 1024 + 123 if mode == 'small' else 64 * 1024 * 1024 + 123 if mode in ('throttle', 'busy') else TOTAL
         match = re.fullmatch(r'bytes=(\d+)-(\d+)', self.headers.get('Range', ''))
         start, end = (map(int, match.groups()) if match and mode != 'norange' else (0, total - 1))
         probe = match and start == end == 0
@@ -55,7 +78,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header('Content-Disposition', 'attachment; filename="fixture.pkg"')
         if mode not in ('noetag', 'existingsequential') and not mode.startswith('date'):
-            self.send_header('ETag', '"changed"' if mode == 'changed' and not probe else '"fixture"')
+            self.send_header('ETag', '"changed"' if (mode == 'changed' and not probe) or (mode == 'recoverchanged' and start % (8 * 1024 * 1024) != 0) else '"fixture"')
         if mode.startswith('date'):
             value = 'Sat, 01 Jan 2000 10:00:00 GMT'
             if mode == 'datechanged' and not probe:
@@ -82,12 +105,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 local = offset % 251
                 self.wfile.write(PATTERN[local:local + n])
                 offset += n
-                if mode == 'short' and not probe and offset - start >= 1024 * 1024:
+                if (mode == 'short' or (mode in ('recover', 'recoverchanged') and start % (8 * 1024 * 1024) == 0)) and not probe and offset - start >= 1024 * 1024:
                     self.close_connection = True
                     return
                 if mode.startswith('bench'):
                     time.sleep(n / (2 * 1024 * 1024))
-                elif mode == 'cancel':
+                elif mode in ('cancel', 'throttle'):
                     time.sleep(0.005)
         except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
             self.close_connection = True
@@ -107,7 +130,7 @@ def main():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         results = []
         try:
-            for mode in ['datevalid', 'datechanged', 'dateinvalid', 'daterecent', 'dateweak', 'normal', 'redirect', 'noetag', 'norange', 'small', 'wrongrange', 'changed', 'encoding', 'ignored', 'short', 'html', 'cancel', 'existingparallel', 'existingsequential', 'bench8', 'bench16']:
+            for mode in ['datevalid', 'datechanged', 'dateinvalid', 'daterecent', 'dateweak', 'normal', 'recover', 'recoverchanged', 'throttle', 'busy', 'redirect', 'noetag', 'norange', 'small', 'wrongrange', 'changed', 'encoding', 'ignored', 'short', 'html', 'cancel', 'existingparallel', 'existingsequential', 'bench8', 'bench16']:
                 run = subprocess.run([str(ROOT / 'build/drive_transport_test'), mode, str(tmp / 'file.part'), str(server.server_port), str(cert)], check=True, capture_output=True, text=True, timeout=90)
                 result = json.loads(run.stdout)
                 results.append(result)

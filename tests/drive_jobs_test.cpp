@@ -1,4 +1,5 @@
 // Real Drive job/filesystem code with deterministic network and scheduler adapters.
+#define PROSPEROMGR_PS5
 #include "../source/backend/src/drive.cpp"
 #include <cassert>
 #include <cstring>
@@ -11,6 +12,8 @@ int mode=0;
 bool tree=false;
 bool file_lock=false;
 int probes=0, downloads=0;
+int browser_result=0, browser_calls=0, user_result=0, user_terminations=0;
+std::string browser_url;
 const std::string listing="<title>Tests</title><div class='flip-entries'><a href='https://drive.google.com/file/d/file1/view'>test.pkg</a></div>";
 }
 namespace prospero {
@@ -25,6 +28,9 @@ bool IsKernelUnsafePath(const std::string &p){return p=="/dev"||p=="/proc"||p=="
 bool CheckFreeSpaceAtDirectory(const std::string &,uint64_t,uint64_t *,std::string *e){if(mode==3){*e="no space";return false;}return true;}
 }
 extern "C" {
+int sceUserServiceInitialize(void *){return user_result;}
+int sceUserServiceTerminate(void){++user_terminations;return 0;}
+int sceSystemServiceLaunchWebBrowser(const char *url,void *){++browser_calls;browser_url=url;return browser_result;}
 void hldrive_http_download_metrics(hldrive_download_metrics *out){*out={1,1,4,1,7,10};}
 int prosperomgr_ps5_http_get(const char *url,char **body,size_t *len,size_t,const char *,const char *,prosperomgr_http_result *r){
  std::string html=listing;
@@ -34,13 +40,13 @@ int prosperomgr_ps5_http_get(const char *url,char **body,size_t *len,size_t,cons
  }
  r->http_status=200;*len=html.size();*body=(char*)malloc(*len);memcpy(*body,html.data(),*len);return 0;
 }
-int hldrive_http_probe(const char *url,char **body,size_t *len,prosperomgr_http_result *r){
+int hldrive_http_probe(const char *,char **body,size_t *len,prosperomgr_http_result *r){
  ++probes;
  if(mode>=4) {
    std::string page;
    if(mode==5)page="<p class='uc-error-subcaption'>Download quota exceeded.</p>";
    else if(mode==6)page="<html>Unrecognized Google notification</html>";
-   else if(mode==7 || std::string(url).find("confirm=")==std::string::npos)page="<a href='/uc?export=download&amp;id=file1&amp;confirm=t'>Download anyway</a>";
+   else if(mode==7 || (mode==4&&probes==1))page="<a href='/uc?export=download&amp;id=file1&amp;confirm=fixture'>Download anyway</a>";
    if(!page.empty()){*len=page.size();*body=(char*)malloc(*len);memcpy(*body,page.data(),*len);r->http_status=200;return 0;}
  }
  *body=nullptr;*len=0;r->http_status=mode==2?403:200;return mode==2?-1:0;
@@ -59,6 +65,15 @@ int main(){
  namespace fs=std::filesystem;using namespace prospero;
  fs::create_directory("/data");char name[]="/data/hldrive-test-XXXXXX";assert(mkdtemp(name));std::string dest=name;
  Config cfg;cfg.root_dir=dest;HttpServer server(0);RegisterDriveRoutes(&server,cfg);
+ assert(Call("POST /api/drive/browser","{}").status==200);
+ assert(browser_url=="https://drive.google.com/"&&browser_calls==1&&user_terminations==1);
+ assert(Call("POST /api/drive/browser",JsonWriter().Str("url","https://drive.google.com/drive/folders/root?resourcekey=key").Done()).status==200);
+ assert(browser_url=="https://drive.google.com/drive/folders/root?resourcekey=key");
+ assert(Call("POST /api/drive/browser",JsonWriter().Str("url","https://example.org/").Done()).status==400);
+ assert(browser_calls==2);
+ browser_result=-1;user_result=-1;
+ assert(Call("POST /api/drive/browser","{}").status==502);
+ assert(user_terminations==2);browser_result=0;user_result=0;
  std::string policy="cancel";
  auto body=[&](const std::string &d){return JsonWriter().Str("url","https://drive.google.com/drive/folders/root").Raw("ids","[\"file1\"]").Str("destination",d).Str("conflict",policy).Done();};
  auto submit=[&](){auto r=Call("POST /api/drive/copy",body(dest));assert(r.status==202);Run();};

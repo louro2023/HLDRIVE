@@ -5,6 +5,7 @@ int kernel_dynlib_handle(int,const char *,uint32_t *){return -1;}
 uintptr_t kernel_dynlib_resolve(int,uint32_t,const char *){return 0;}
 extern "C" int sceAppInstUtilInitialize(){return 0;}
 extern "C" int sceAppInstUtilTerminate(){return 0;}
+extern "C" int sceAppInstUtilAppInstallAll(void *){return -1;}
 extern "C" int sceAppInstUtilAppUnInstall(const char *){assert(false);return -1;}
 int main(){
  using namespace prospero;
@@ -17,6 +18,6 @@ int main(){
  fs::remove(dir/"sce_sys/icon0.png");fs::create_symlink(dir/"sce_sys/param.json",dir/"sce_sys/icon0.png");assert(rejected());fs::remove(dir/"sce_sys/icon0.png");
  fs::create_hard_link(dir/"sce_sys/param.json",dir/"sce_sys/icon0.png");assert(rejected());fs::remove(dir/"sce_sys/icon0.png");CheckOwned(dir);
  fs::remove_all(dir);
- std::string error;assert(!InstallMediaShortcut(&error));assert(error.find("indisponível")!=std::string::npos);
- std::cout<<"Media shortcut ownership, symlink, hardlink, unrelated-file and missing-service tests passed.\n";
+ std::string error;assert(!InstallMediaShortcut(&error));assert(!error.empty());
+ std::cout<<"Media shortcut ownership, symlink, hardlink, unrelated-file and native failure tests passed.\n";
 }

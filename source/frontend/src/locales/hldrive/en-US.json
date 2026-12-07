@@ -111,5 +111,19 @@
   "openSavedLink": "Open saved link: {name}",
   "deleteSavedLink": "Delete saved link: {name}",
   "linksStorageError": "Could not save links in this browser. Check that storage is available.",
-  "invalidSavedLink": "Enter an HTTPS Google Drive folder link."
+  "invalidSavedLink": "Enter an HTTPS Google Drive folder link.",
+  "googleLoginTest": "Test Google sign-in on PS5",
+  "googleLoginTestHint": "Open the official website to check whether this PS5 browser supports sign-in. Note the HLDRIVE address before leaving.",
+  "googleLoginStep1": "Open official sign-in and check that the address is accounts.google.com.",
+  "googleLoginStep2": "Sign in and confirm on your phone if Google requests it.",
+  "googleLoginStep3": "Check whether Drive opens. Return using browser history or reopen the HLDRIVE Media shortcut.",
+  "googleLoginOpen": "Open official Google sign-in",
+  "googleLoginTestLimit": "Browser test: this does not connect your account to HLDRIVE or enable uploads. Check the result yourself; the payload does not receive your password or read your Google session.",
+  "openBrowser": "Open Drive in pop-up",
+  "browserHint": "Opens in this device browser. Signing in there does not connect your account to the manager.",
+  "browserBlocked": "The browser blocked the window. Allow pop-ups for HLDRIVE and try again.",
+  "openConsoleBrowser": "Open browser on PS5",
+  "consoleBrowserHint": "Opens the current folder in the PS5 browser.",
+  "consoleBrowserOpened": "Browser requested on PS5.",
+  "consoleBrowserFailed": "Could not open the PS5 browser."
 }

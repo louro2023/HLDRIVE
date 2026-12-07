@@ -4,7 +4,7 @@
 
 Gerenciador de arquivos homebrew para PS5, com navegação em pastas públicas do Google Drive e download direto para o console. Interface, imagens e recursos estão incorporados em um único arquivo `HLDRIVE.elf`.
 
-> **Pre-release 1.1.3-rc.1 — teste com 48 conexões.** Limite de conexões por arquivo triplicado de 16 para 48 para comparação no PS5, mantendo segmentos de 8 MiB. Ganho de velocidade ainda não confirmado. [Baixar ELF](https://github.com/louro2023/HLDRIVE/releases/download/v1.1.3-rc.1/HLDRIVE.1.1.3-rc.1.elf) · [SHA-256](https://github.com/louro2023/HLDRIVE/releases/download/v1.1.3-rc.1/HLDRIVE.1.1.3-rc.1.elf.sha256) · [Notas e limitações](docs/releases/v1.1.3-rc.1.md).
+> **Pré-release 1.1.5-rc.1**: [ELF](https://github.com/louro2023/HLDRIVE/releases/download/v1.1.5-rc.1/HLDRIVE.1.1.5-rc.1.elf) · [SHA-256](https://github.com/louro2023/HLDRIVE/releases/download/v1.1.5-rc.1/HLDRIVE.1.1.5-rc.1.elf.sha256) · [Notas de validação](docs/releases/v1.1.5-rc.1.md). Inclui recuperação de segmentos, adaptação a HTTP 429/503 e abertura do navegador no PS5. Desempenho e compatibilidade no console ainda precisam de teste.
 
 **Downloads:** [ELF 1.0.2](https://github.com/louro2023/HLDRIVE/releases/download/v1.0.2/HLDRIVE.elf) · [SHA-256](https://github.com/louro2023/HLDRIVE/releases/download/v1.0.2/HLDRIVE.elf.sha256) · [Release](https://github.com/louro2023/HLDRIVE/releases/tag/v1.0.2)
 
@@ -13,6 +13,8 @@ Veja a [galeria de telas](docs/GALLERY.md), [histórico de alterações](CHANGEL
 **Miniatura no Payload Manager:** adicione a [fonte HLDRIVE](https://raw.githubusercontent.com/louro2023/HLDRIVE/main/repository/payloads.json) em **Settings → Manage Sources → Add Source**. Depois procure HLDRIVE em **Get Payloads**. [Instruções e funcionamento do ícone](repository/README.md).
 
 ## Funcionalidades
+
+Melhorias baseadas no PS5 Download Manager 1.2.0: pop-up no dispositivo em uso, abertura nativa do navegador no PS5 e recuperação de downloads paralelos. O login no navegador não conecta a conta Google ao payload. Veja a [comparação técnica](docs/DOWNLOAD-MANAGER-ANALYSIS.md).
 
 - Selecionar Português (Brasil), English (US) ou Español (Argentina) pelo botão de bandeira no topo da interface.
 
@@ -30,6 +32,8 @@ Veja a [galeria de telas](docs/GALLERY.md), [histórico de alterações](CHANGEL
 O console acessa o Drive e realiza os downloads. É necessária uma pasta compartilhada como “Qualquer pessoa com o link”; não há login Google/OAuth.
 
 ## Links salvos
+
+**Teste local de login Google (1.1.4-rc.1):** na aba Google Drive, expanda **Testar login Google no PS5** para abrir a página oficial pelo console. Esse teste verifica o navegador; ainda não conecta a conta ao HLDRIVE nem habilita uploads. [Instruções e limites do teste](docs/GOOGLE-LOGIN-TEST.md).
 
 Cole o endereço público da pasta, informe um nome opcional e clique em **Salvar link**. Na lista **Links salvos**, use **Abrir pasta** para acessar novamente ou **Excluir** para remover somente o favorito. Excluir um link não remove arquivos do Drive nem downloads do console.
 

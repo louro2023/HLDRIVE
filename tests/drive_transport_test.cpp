@@ -11,7 +11,7 @@ extern "C" void console_curl_setup(CURL *handle){
     curl_easy_setopt(handle,CURLOPT_NOPROXY,"*");
 }
 struct Progress {
-    long long last=0;int calls=0;std::thread::id owner=std::this_thread::get_id();
+    std::atomic<long long> last{0};int calls=0;std::thread::id owner=std::this_thread::get_id();
 };
 void report(long long bytes,long long total,void *opaque){
     auto &p=*static_cast<Progress*>(opaque);
@@ -40,7 +40,7 @@ int main(int argc,char **argv){
         rc=download_parallel(url,path,400LL*1024*1024+123,"\"fixture\"",&result,report,&p,nullptr,nullptr,mode=="bench8"?8:16);
     }else rc=prosperomgr_ps5_http_download(url.c_str(),path.c_str(),&result,report,&p,mode=="cancel"?cancel:nullptr,&p);
     const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-begin).count();
-    bool success=mode=="datevalid"||mode=="dateinvalid"||mode=="daterecent"||mode=="dateweak"||mode=="normal"||mode=="noetag"||mode=="norange"||mode=="small"||mode=="bench8"||mode=="bench16"||mode=="redirect";
+    bool success=mode=="datevalid"||mode=="dateinvalid"||mode=="daterecent"||mode=="dateweak"||mode=="normal"||mode=="recover"||mode=="throttle"||mode=="noetag"||mode=="norange"||mode=="small"||mode=="bench8"||mode=="bench16"||mode=="redirect";
     if(success){
         assert(rc==0);assert(p.last==result.bytes);
         std::ifstream file(path,std::ios::binary);std::vector<unsigned char> block(65536);long long offset=0;

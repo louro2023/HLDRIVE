@@ -61,5 +61,5 @@ const fs=require('node:fs');
   }
   assert.deepEqual(errors,[]);
   console.log('Drive messages passed: 10 scenarios in 3 languages; live language changes for API errors, failed jobs and notices; diagnostics preserved.');
- }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
+ }finally{if(browser)await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1});

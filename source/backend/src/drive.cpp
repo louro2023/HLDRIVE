@@ -21,6 +21,11 @@
 #include <stdexcept>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef PROSPEROMGR_PS5
+extern "C" int sceUserServiceInitialize(void *);
+extern "C" int sceUserServiceTerminate(void);
+extern "C" int sceSystemServiceLaunchWebBrowser(const char *, void *);
+#endif
 namespace prospero {
 namespace {
 using namespace hldrive;
@@ -55,7 +60,7 @@ std::string NetworkError(const prosperomgr_http_result &r) {
     if(r.sce_code==-10077) return std::string("Não foi possível abrir /system/common/cert/CA_LIST.cer no PS5. Confira o acesso do payload à lista de certificados. ")+diagnostic;
     if(r.sce_code==-10006) return std::string("O resolvedor de rede do PS5 não encontrou o host do Google. Confira a conexão e o DNS configurado no console. ")+diagnostic;
     if(r.kind==PROSPEROMGR_HTTP_ERR_WRITE)return std::string("Falha ao gravar no console. Confira espaço livre e permissões. ")+diagnostic;
-    if (r.ssl_error == 0x8095f00a && (r.ssl_detail & 0x20u)) {
+    if (static_cast<unsigned int>(r.ssl_error) == 0x8095f00au && (r.ssl_detail & 0x20u)) {
         return std::string("O PS5 recusou o certificado TLS do Google porque a autoridade certificadora não é confiável (TLS 0x8095f00a; detalhe 0x20). Confira data/hora e os certificados do sistema. Se estiverem corretos, este transporte TLS nativo não conseguiu validar a cadeia de certificados neste ambiente. ") + diagnostic;
     }
     if(r.ssl_error || r.ssl_detail) return std::string("O PS5 recusou a conexão TLS com o Google. Confira data/hora e os certificados do sistema; não é seguro ignorar a validação do certificado. ")+diagnostic;
@@ -122,7 +127,7 @@ void Download(const DriveEntry &entry,const std::string &destination,const std::
     }
     std::string temp=destination+"/.hldrive-"+std::to_string(getpid())+"-"+job->id+"-"+std::to_string(next_id++)+".part";
     struct Cleanup { std::string path; ~Cleanup(){unlink(path.c_str());} } cleanup{temp};
-    std::string url="https://drive.usercontent.google.com/download?id="+entry.ref.id+"&export=download";
+    std::string url="https://drive.usercontent.google.com/download?id="+entry.ref.id+"&export=download&confirm=t";
     if(!entry.ref.resource_key.empty()) url+="&resourcekey="+Encode(entry.ref.resource_key);
     std::lock_guard<std::mutex> net(network_mu);
     std::set<std::string> confirmations;
@@ -224,6 +229,27 @@ bool BeginDriveMaintenance() {
 }
 void EndDriveMaintenance() {std::lock_guard<std::mutex> lock(jobs_mu);maintenance=false;}
 void RegisterDriveRoutes(HttpServer *server,const Config &cfg) {
+    server->Route("POST","/api/drive/browser",[](const HttpRequest &req) {
+        auto url=JsonExtractString(req.body,"url");
+        if(url.empty()) url="https://drive.google.com/";
+        else {
+            DriveRef ref;
+            if(!ParseDriveFolder(url,&ref)) return Error("Link de pasta invalido.");
+            url=RefUrl(ref);
+        }
+#ifdef PROSPEROMGR_PS5
+        static std::mutex browser_mu;
+        std::lock_guard<std::mutex> lock(browser_mu);
+        const int user=sceUserServiceInitialize(nullptr);
+        const int launched=sceSystemServiceLaunchWebBrowser(url.c_str(),nullptr);
+        if(user==0) sceUserServiceTerminate();
+        LogEvent("Drive: browser launch result="+std::to_string(launched));
+        if(launched!=0) return Error("PS5 browser launch failed ("+std::to_string(launched)+").",502);
+        return HttpResponse::Json("{\"ok\":true}");
+#else
+        return Error("PS5 browser unavailable on host.",501);
+#endif
+    });
     server->Route("GET","/api/drive/list",[](const HttpRequest &req) {
         DriveRef ref;if(!ParseDriveFolder(req.Query("url"),&ref)) return Error("Cole um link https://drive.google.com/drive/folders/...");
         try {

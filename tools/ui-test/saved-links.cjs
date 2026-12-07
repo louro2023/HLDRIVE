@@ -64,5 +64,5 @@ const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg'
   await page.getByRole('alert').filter({hasText:'Não foi possível salvar os links'}).waitFor();
   assert.deepEqual(errors,[]);
   console.log('Saved links passed: save, duplicate prevention, reload, open, delete persistence, validation, corrupt/unavailable storage, mobile layout; no downloads.');
- } finally {if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
+ } finally {if(browser)await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -58,6 +58,10 @@ struct ParallelProgress {
     std::atomic<bool> abort{false};
     std::atomic<long long> next{0};
     std::atomic<int> finished{0};
+    std::atomic<int> workers_allowed{0};
+    std::atomic<long long> segments_left{0};
+    std::mutex tasks_mu;
+    std::vector<std::pair<long long,long long>> deferred;
     std::mutex wake_mu;
     std::condition_variable wake;
     long long total=0;
@@ -274,6 +278,8 @@ int download_parallel(const std::string &url,const std::string &path,long long t
     ParallelProgress state;state.total=total;state.progress=progress;state.progress_data=progress_data;state.cancel=cancel;state.cancel_data=cancel_data;
     std::mutex result_mutex;prosperomgr_http_result first_error{};bool have_error=false;
     const int connections=(int)std::min<long long>(std::clamp(connection_limit,1,kParallelDownloadConnections),(total+kSegmentBytes-1)/kSegmentBytes);
+    state.workers_allowed=connections;
+    state.segments_left=(total+kSegmentBytes-1)/kSegmentBytes;
     metrics.reason=0;metrics.maximum=connections;
     std::vector<std::thread> workers;workers.reserve(connections);
     try {
@@ -284,34 +290,78 @@ int download_parallel(const std::string &url,const std::string &path,long long t
                     if(!handle)throw std::bad_alloc();
                     std::vector<char> buffer;buffer.reserve(kWriteBufferBytes);
                     while(!parallel_cancel(&state)){
-                        const long long start=state.next.fetch_add(kSegmentBytes);
-                        if(start>=total)break;
-                        const long long end=std::min(total-1,start+kSegmentBytes-1);
-                        Transfer part;part.save_file=true;part.range_mode=true;part.fd=fd;part.request_range_start=start;part.request_range_end=end;part.request_range_total=total;part.expected_etag=etag;part.expected_modified=modified;
-                        part.cancel=parallel_cancel;part.cancel_data=&state;part.aggregate_loaded=&state.loaded;
-                        part.disk_buffer.swap(buffer);
-                        const std::string range="Range: bytes="+std::to_string(start)+"-"+std::to_string(end);
-                        const std::string if_range="If-Range: "+(etag.empty()?modified:etag);
-                        curl_slist *headers=nullptr;
-                        for(const auto &header:{range,if_range}){
-                            auto *next=curl_slist_append(headers,header.c_str());
-                            if(!next){curl_slist_free_all(headers);throw std::bad_alloc();}headers=next;
+                        long long start,end;
+                        {
+                            std::lock_guard<std::mutex> lock(state.tasks_mu);
+                            if(!state.deferred.empty()){
+                                start=state.deferred.back().first;end=state.deferred.back().second;
+                                state.deferred.pop_back();
+                            }else{
+                                start=state.next.fetch_add(kSegmentBytes);
+                                end=std::min(total-1,start+kSegmentBytes-1);
+                            }
                         }
-                        part.request_headers=headers;
-                        prosperomgr_http_result local{};
-                        metrics.active++;
-                        int rc=run(url.c_str(),part,nullptr,nullptr,&local,nullptr,handle);
-                        if(rc==0&&!flush_disk(part)){curl_failure(part.canceled?CURLE_ABORTED_BY_CALLBACK:CURLE_WRITE_ERROR,part,&local);rc=-1;}
-                        metrics.active--;
-                        curl_slist_free_all(headers);
-                        buffer.swap(part.disk_buffer);buffer.clear();
-                        if(rc==0&&(part.status!=206||!part.range_valid||part.written!=end-start+1)){
-                            set_result(&local,PROSPEROMGR_HTTP_ERR_HTTP,part.status,0,7);rc=-1;
+                        if(start>=total){
+                            if(state.segments_left==0)break;
+                            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                            continue;
                         }
-                        if(rc!=0){
-                            if(!state.abort.exchange(true)){std::lock_guard<std::mutex> lock(result_mutex);first_error=local;have_error=true;}
+                        bool retired=false;
+                        for(int attempt=0;;++attempt){
+                            Transfer part;part.save_file=true;part.range_mode=true;part.fd=fd;part.request_range_start=start;part.request_range_end=end;part.request_range_total=total;part.expected_etag=etag;part.expected_modified=modified;
+                            part.cancel=parallel_cancel;part.cancel_data=&state;part.aggregate_loaded=&state.loaded;
+                            part.disk_buffer.swap(buffer);
+                            const std::string range="Range: bytes="+std::to_string(start)+"-"+std::to_string(end);
+                            const std::string if_range="If-Range: "+(etag.empty()?modified:etag);
+                            curl_slist *headers=nullptr;
+                            for(const auto &header:{range,if_range}){
+                                auto *next=curl_slist_append(headers,header.c_str());
+                                if(!next){curl_slist_free_all(headers);throw std::bad_alloc();}headers=next;
+                            }
+                            part.request_headers=headers;
+                            prosperomgr_http_result local{};
+                            metrics.active++;
+                            int rc=run(url.c_str(),part,nullptr,nullptr,&local,nullptr,handle);
+                            if(rc==0&&!flush_disk(part)){curl_failure(part.canceled?CURLE_ABORTED_BY_CALLBACK:CURLE_WRITE_ERROR,part,&local);rc=-1;}
+                            metrics.active--;
+                            curl_slist_free_all(headers);
+                            buffer.swap(part.disk_buffer);buffer.clear();
+                            if(rc==0&&(part.status!=206||!part.range_valid||part.written!=end-start+1)){
+                                set_result(&local,PROSPEROMGR_HTTP_ERR_HTTP,part.status,0,7);rc=-1;
+                            }
+                            // Resume only persisted bytes; discard the unflushed tail. Every
+                            // response must still prove the same validator and exact range.
+                            const auto code=static_cast<CURLcode>(-10000-local.sce_code);
+                            const bool transient=local.kind==PROSPEROMGR_HTTP_ERR_CONNECT &&
+                                (code==CURLE_COULDNT_CONNECT||code==CURLE_COULDNT_RESOLVE_HOST||
+                                 code==CURLE_OPERATION_TIMEDOUT||code==CURLE_RECV_ERROR||
+                                 code==CURLE_SEND_ERROR||code==CURLE_PARTIAL_FILE||code==CURLE_GOT_NOTHING);
+                            const bool throttled=local.kind==PROSPEROMGR_HTTP_ERR_HTTP&&
+                                (local.http_status==429||local.http_status==503);
+                            // A refused connection returns its unfinished interval to the
+                            // surviving workers. Keep one worker to detect persistent refusal.
+                            if(rc!=0&&throttled&&!parallel_cancel(&state)){
+                                int allowed=state.workers_allowed.load();
+                                while(allowed>1&&!state.workers_allowed.compare_exchange_weak(allowed,allowed-1)){}
+                                if(allowed>1){
+                                    std::lock_guard<std::mutex> lock(state.tasks_mu);
+                                    state.deferred.emplace_back(start+part.written,end);
+                                    retired=true;break;
+                                }
+                            }
+                            if(rc!=0&&(transient||throttled)&&attempt<3&&!parallel_cancel(&state)&&start+part.written<=end){
+                                start+=part.written;
+                                for(int tick=0;tick<(5<<attempt)&&!parallel_cancel(&state);++tick)
+                                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                                continue;
+                            }
+                            if(rc!=0){
+                                if(!state.abort.exchange(true)){std::lock_guard<std::mutex> lock(result_mutex);first_error=local;have_error=true;}
+                            }
                             break;
                         }
+                        if(retired)break;
+                        if(!parallel_cancel(&state))--state.segments_left;
                     }
                 } catch(...) {
                     state.abort=true;std::lock_guard<std::mutex> lock(result_mutex);
@@ -336,10 +386,12 @@ int download_parallel(const std::string &url,const std::string &path,long long t
     }
     for(auto &worker:workers)if(worker.joinable())worker.join();
     metrics.active=0;
-    if(have_error||state.abort.load()){
+    const bool canceled=cancel&&cancel(cancel_data);
+    if(have_error||state.abort.load()||canceled||state.segments_left!=0||state.loaded!=total){
         close(fd);unlink(path.c_str());
-        if(have_error&&result)*result=first_error;
-        else set_result(result,PROSPEROMGR_HTTP_ERR_CANCELED,0,0,10);
+        if(canceled)set_result(result,PROSPEROMGR_HTTP_ERR_CANCELED,0,0,10);
+        else if(have_error&&result)*result=first_error;
+        else set_result(result,PROSPEROMGR_HTTP_ERR_OTHER,0,EIO,10);
         return -1;
     }
     if(fsync(fd)!=0){int error=errno;close(fd);unlink(path.c_str());set_result(result,PROSPEROMGR_HTTP_ERR_WRITE,206,error,10);return -1;}

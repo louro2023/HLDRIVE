@@ -79,6 +79,19 @@ export default function DriveView({connection,onOpenFiles}) {
       if(history.length===0){await request('config',{url:data.url});setUrl(data.url)}
     } catch(e){if(seq===generation.current)setError(e.message)}finally{if(seq===generation.current)setBusy(false)}
   }
+  function openBrowser() {
+    const target=listing?.url||(currentFolder?url.trim():'https://drive.google.com/')
+    const popup=window.open(target,'hldrive-drive-browser','popup=yes,width=1100,height=760,scrollbars=yes,resizable=yes')
+    if(popup){popup.opener=null;popup.focus()}
+    else setError(t('hldrive.browserBlocked'))
+  }
+  async function openConsoleBrowser() {
+    setError('')
+    try {
+      await request('browser',{url:listing?.url||(currentFolder?url.trim():'')})
+      setNotice({key:'consoleBrowserOpened'})
+    } catch(e) {setError(`${t('hldrive.consoleBrowserFailed')} ${e.message}`)}
+  }
   function copySelection() {
     setClipboard({url:listing.url,ids:[...selected]})
     setNotice({key:'copied',vars:{count:selected.size}})
@@ -102,6 +115,22 @@ export default function DriveView({connection,onOpenFiles}) {
     <section className="hldrive-drive-panel pmgr-panel rounded-2xl border border-panel-border p-5">
       <h2 className="text-lg font-bold">{t('hldrive.library')}</h2>
       <p className="mt-1 text-sm text-text-dim">{t('hldrive.intro')}</p>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <button type="button" className={button} onClick={openBrowser}>{t('hldrive.openBrowser')}</button>
+        <button type="button" className={button} title={t('hldrive.consoleBrowserHint')} disabled={connection!=='online'} onClick={openConsoleBrowser}>{t('hldrive.openConsoleBrowser')}</button>
+        <span className="text-xs text-text-dim">{t('hldrive.browserHint')}</span>
+      </div>
+      <details className="mt-4 rounded-xl border border-panel-border bg-bg p-4">
+        <summary className="cursor-pointer text-sm font-semibold">{t('hldrive.googleLoginTest')}</summary>
+        <p className="mt-3 text-sm text-text-dim">{t('hldrive.googleLoginTestHint')}</p>
+        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-text-dim">
+          <li>{t('hldrive.googleLoginStep1')}</li>
+          <li>{t('hldrive.googleLoginStep2')}</li>
+          <li>{t('hldrive.googleLoginStep3')}</li>
+        </ol>
+        <a className={`${button} mt-4 inline-block text-accent`} href="https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fdrive.google.com%2F" referrerPolicy="no-referrer">{t('hldrive.googleLoginOpen')}</a>
+        <p className="mt-3 text-xs text-text-dim">{t('hldrive.googleLoginTestLimit')}</p>
+      </details>
       <form className="mt-4 flex flex-wrap gap-3" onSubmit={e=>{e.preventDefault();browse(url,[])}}>
         <input aria-label={t('hldrive.folderLink')} type="url" required value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://drive.google.com/drive/folders/…" className="min-w-0 flex-1 rounded-xl border border-panel-border bg-bg px-4 py-3 text-sm outline-none focus:border-accent"/>
         <button className={`${button} bg-accent text-white`} disabled={busy||active||connection!=='online'}>{busy?t('hldrive.opening'):t('hldrive.openFolder')}</button>

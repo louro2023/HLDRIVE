@@ -26,6 +26,16 @@ O fluxo instala/compila o frontend, incorpora seus recursos, compila o backend e
 
 Esse script compila o frontend e o backend dentro da distribuição Ubuntu do WSL, que deve ter o PS5 Payload SDK instalado. Consulte o script para dependências e caminhos; Node.js/npm, Python 3 e GNU Make precisam estar disponíveis no ambiente de build.
 
+Também é possível selecionar outra distribuição com o SDK preparado:
+
+```powershell
+.\build.ps1 -Distribution HLDRIVE-Build
+```
+
+Sem parâmetro, o script usa `HLDRIVE_WSL_DISTRO`, se definido; caso contrário,
+procura Ubuntu e depois HLDRIVE-Build. A distribuição HLDRIVE-Build recuperada
+neste checkout usa Alpine 3.22.2 e LLVM 20.
+
 Em máquinas com pouca memória, reduza o paralelismo de `make` e configure os recursos do WSL conforme seu ambiente. O projeto não altera automaticamente a configuração global do WSL.
 
 ## Artefatos

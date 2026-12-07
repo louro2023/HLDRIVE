@@ -39,12 +39,12 @@ const http=require('node:http');
   await page.getByText('Concluído',{exact:true}).waitFor();
   await page.getByRole('status').filter({hasText:'Confirmação de download'}).waitFor();
   job={...job,state:'error',notice:'',transport_reason:3,connections:0,max_connections:1,error:'Aviso do Google Drive: Download quota exceeded.'};
-  await page.getByRole('alert').filter({hasText:'Download quota exceeded.'}).waitFor();
+  await page.getByRole('alert').filter({hasText:'O Google Drive atingiu a cota de downloads'}).waitFor();
   await page.getByText(/Conexão única:.*identificador forte/).waitFor();
   assert.equal(await page.getByRole('status').filter({hasText:'Confirmação de download'}).count(),0);
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   assert.deepEqual(errors,[]);
-  console.log('Drive download UI: confirmation, completion, original error, mobile layout passed (mock API).');
- }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
+  console.log('Drive download UI: confirmation, completion, translated error, mobile layout passed (mock API).');
+ }finally{if(browser)await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1});

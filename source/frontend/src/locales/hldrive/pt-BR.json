@@ -111,5 +111,19 @@
   "openSavedLink": "Abrir link salvo: {name}",
   "deleteSavedLink": "Excluir link salvo: {name}",
   "linksStorageError": "Não foi possível salvar os links neste navegador. Verifique se o armazenamento está disponível.",
-  "invalidSavedLink": "Informe um link HTTPS de pasta do Google Drive."
+  "invalidSavedLink": "Informe um link HTTPS de pasta do Google Drive.",
+  "googleLoginTest": "Testar login Google no PS5",
+  "googleLoginTestHint": "Abra o site oficial para verificar se o navegador deste PS5 aceita o login. Anote o endereço do HLDRIVE antes de sair.",
+  "googleLoginStep1": "Abra o login oficial e confira se o endereço é accounts.google.com.",
+  "googleLoginStep2": "Entre na conta e confirme no celular, se o Google solicitar.",
+  "googleLoginStep3": "Confira se o Drive abre. Para voltar, use o histórico do navegador ou reabra o atalho de Mídia do HLDRIVE.",
+  "googleLoginOpen": "Abrir login oficial do Google",
+  "googleLoginTestLimit": "Teste do navegador: não conecta a conta ao HLDRIVE nem habilita uploads. O resultado precisa ser conferido por você; o payload não recebe sua senha nem lê sua sessão Google.",
+  "openBrowser": "Abrir Drive em pop-up",
+  "browserHint": "Abre no navegador deste dispositivo. O login nessa janela não conecta a conta ao gerenciador.",
+  "browserBlocked": "O navegador bloqueou a janela. Permita pop-ups para o HLDRIVE e tente novamente.",
+  "openConsoleBrowser": "Abrir navegador no PS5",
+  "consoleBrowserHint": "Solicita a abertura da pasta atual no navegador do PS5.",
+  "consoleBrowserOpened": "Navegador solicitado no PS5.",
+  "consoleBrowserFailed": "Não foi possível abrir o navegador do PS5."
 }

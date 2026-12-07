@@ -1,5 +1,13 @@
 # Testes e validação
 
+## Validação de 1.1.5-rc.1
+
+O frontend, as traduções, os seis executáveis da suíte offline, os 25 cenários
+HTTPS locais e os testes de interface `drive-popup`, `google-login`,
+`drive-download`, `saved-links` e `drive-messages` passaram. O backend compilou
+para PS5 sem avisos; formato, versão e checksum do ELF foram conferidos.
+Veja [artefatos, detalhes e teste pendente no console](releases/v1.1.5-rc.1.md).
+
 ## Links salvos e avisos traduzidos
 
 Após compilar o frontend, execute `node tools/ui-test/saved-links.cjs` e `node tools/ui-test/drive-messages.cjs`. Os testes verificam persistência de favoritos, exclusão, abertura, duplicatas, armazenamento indisponível/corrompido, layout móvel e dez cenários de mensagens nos três idiomas. A troca de idioma é verificada com erros de API e de transferências já exibidos. Todas as APIs são simuladas e nenhum arquivo é baixado do Google Drive.
@@ -27,7 +35,7 @@ Cookies anônimos ficam somente em memória e são compartilhados, com locks, en
 
 Os testes de parser e fila simulam confirmação seguida de arquivo, confirmação repetida, página desconhecida e cota excedida. Páginas de erro não são salvas como arquivos. `node tools/ui-test/drive-download.cjs` verifica aviso, conclusão, erro e layout móvel com APIs simuladas e tráfego externo bloqueado. O texto de erro fornecido pelo Google é exibido como texto, sem executar HTML.
 
-Validação local: parser, fila, cookies, transporte sintético, interface de download, build do frontend e traduções passaram. A suíte offline completa encontra uma falha preexistente em `tests/lifecycle_test.cpp`: referência a `RemoveSettingsAt`, que não existe no código atual. Esse teste não foi alterado por esta correção. Os testes simulados não comprovam downloads reais de arquivos grandes no PS5; essa verificação ainda deve ser feita no console.
+Validação local: parser, fila, cookies, transporte sintético, interface de download, build do frontend e traduções passaram. Na 1.1.5-rc.1, os testes de ciclo de vida e atalho foram atualizados para as funções e os serviços usados pelo código atual, permitindo executar a suíte offline completa. Os testes simulados não comprovam downloads reais de arquivos grandes no PS5; essa verificação ainda deve ser feita no console.
 
 ## Idiomas — versão 1.0.2
 
