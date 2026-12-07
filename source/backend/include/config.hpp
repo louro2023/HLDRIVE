@@ -7,7 +7,7 @@
 
 namespace prospero {
 
-inline constexpr const char *kVersion = "1.1.5-rc.1";
+inline constexpr const char *kVersion = "1.2.0-dev.1";
 inline constexpr const char *kAuthor = "HLDRIVE contributors";
 
 struct Config {

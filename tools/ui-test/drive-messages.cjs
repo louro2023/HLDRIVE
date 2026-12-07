@@ -42,6 +42,7 @@ const fs=require('node:fs');
    if(!u.pathname.startsWith('/api/'))return route.continue();
    if(u.pathname==='/api/status')return route.fulfill({json:{name:'HLDRIVE'}});
    if(u.pathname==='/api/drive/config')return route.fulfill({json:{url:'https://drive.google.com/drive/folders/demo'}});
+   if(u.pathname==='/api/drive/auth/status')return route.fulfill({json:{configured:false,connected:false}});
    if(u.pathname==='/api/drive/jobs')return route.fulfill({json:{jobs:[{id:'1',name:'Demo.pkg',state:'error',error:scenarios[0][0],notice:scenarios[7][0]}]}});
    if(u.pathname==='/api/drive/list')return route.fulfill({status:502,json:{error:scenarios[1][0]}});
    throw new Error(`Unexpected API ${u}`);

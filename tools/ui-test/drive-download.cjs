@@ -27,6 +27,7 @@ const http=require('node:http');
    if(!url.pathname.startsWith('/api/'))return route.continue();
    if(url.pathname==='/api/status')return route.fulfill({json:{name:'HLDRIVE'}});
    if(url.pathname==='/api/drive/config')return route.fulfill({json:{url:''}});
+   if(url.pathname==='/api/drive/auth/status')return route.fulfill({json:{configured:false,connected:false}});
    if(url.pathname==='/api/drive/jobs')return route.fulfill({json:{jobs:[job]}});
    throw new Error('Unexpected API '+url.pathname);
   });

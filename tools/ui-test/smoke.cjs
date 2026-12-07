@@ -19,6 +19,7 @@ const fs = require('node:fs');
   }
   else if(url.pathname==='/api/drive/config') data={url:folder};
   else if(url.pathname==='/api/drive/list') data={name:'Biblioteca de teste',url:folder,entries:[{id:'one',name:'Teste.pkg',is_dir:false},{id:'two',name:'Subpasta',is_dir:true,url:folder+'/sub'}]};
+  else if(url.pathname==='/api/drive/auth/status')return route.fulfill({json:{configured:false,connected:false}});
   else if(url.pathname==='/api/drive/jobs') data={jobs};
   else if(url.pathname==='/api/drive/copy') {copied=req.postDataJSON();jobs=[{id:'1',name:'Teste.pkg',state:'running',destination:copied.destination,current:copied.destination+'/Teste.pkg',loaded:1024,total:4096,files:0}];data={ids:['1']};}
   else if(url.pathname==='/api/drive/cancel') {canceled=true;jobs[0].state='canceled';data={ok:true};}
@@ -58,7 +59,7 @@ const fs = require('node:fs');
  await page.getByRole('button',{name:'Colar no console',exact:true}).click();
  await page.getByRole('button',{name:'Iniciar cópia',exact:true}).click();
  await page.getByText('Copiando',{exact:true}).waitFor();
- assert.deepEqual(copied,{url:folder,ids:['one'],destination:'/data',conflict:'skip'});
+ assert.deepEqual(copied,{url:folder,ids:['one'],destination:'/data',conflict:'skip',account:false});
  await page.screenshot({path:'build/ui-desktop.png',fullPage:true,animations:'disabled'});
  await page.getByRole('button',{name:'Cancelar',exact:true}).click();
  await page.getByText('Cancelado',{exact:true}).waitFor();assert(canceled);

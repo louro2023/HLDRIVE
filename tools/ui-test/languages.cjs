@@ -37,6 +37,7 @@ const folder = 'https://drive.google.com/drive/folders/synthetic-language-test';
         case '/api/status': data={name:'HLDRIVE',version:'1.0.2'};break;
         case '/api/drive/config':data={url:folder};break;
         case '/api/drive/list':data={name:'Demo',url:folder,entries:[{id:'test',name:'Demo.pkg',is_dir:false}]};break;
+        case '/api/drive/auth/status':data={configured:false,connected:false};break;
         case '/api/drive/jobs':data={jobs:[]};break;
         case '/api/ftp/list':data={path:'/data',entries:[]};break;
         case '/api/ftp/storage':data={volumes:[]};break;

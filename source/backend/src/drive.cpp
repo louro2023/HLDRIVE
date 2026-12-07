@@ -1,4 +1,6 @@
 #include "drive_parser.hpp"
+#include "drive_account.hpp"
+#include "pkg_install.hpp"
 #include "http_server.hpp"
 #include "config.hpp"
 #include "file_manager.hpp"
@@ -10,6 +12,7 @@
 #include <atomic>
 #include <algorithm>
 #include <chrono>
+#include <cctype>
 #include <cerrno>
 #include <cstdlib>
 #include <deque>
@@ -35,6 +38,10 @@ struct Job {
     long long loaded=0, total=-1, completed_files=0, skipped_files=0, speed=0, average_speed=0;
     int connections=0, max_connections=0, transport_reason=-1;
     std::atomic<bool> cancel{false};
+    bool account=false, package_file=false;
+    std::string install_state, install_error;
+    long long install_loaded=0, install_total=0;
+    struct stat downloaded{};
 };
 std::mutex jobs_mu, network_mu;
 std::deque<std::shared_ptr<Job>> jobs;
@@ -69,9 +76,10 @@ std::string NetworkError(const prosperomgr_http_result &r) {
     if(r.http_status==409) return "Google retornou uma página de confirmação ou erro, não um arquivo. Nenhum arquivo foi concluído.";
     return std::string("Falha na transferência do Drive. ")+diagnostic+". Confira a conexão e o DNS do console; envie este diagnóstico se persistir.";
 }
-DriveListing List(const DriveRef &ref) {
+DriveListing List(const DriveRef &ref,bool account=false) {
     std::unique_lock<std::mutex> net(network_mu,std::try_to_lock);
     if(!net.owns_lock()) throw std::runtime_error("O Drive está ocupado com outra transferência. Aguarde e tente novamente.");
+    if(account)return ListAccountDrive(ref);
     std::string url="https://drive.google.com/embeddedfolderview?id="+ref.id;
     if(!ref.resource_key.empty()) url+="&resourcekey="+Encode(ref.resource_key);
     char *raw=nullptr;size_t length=0;prosperomgr_http_result result{};
@@ -90,6 +98,11 @@ bool Exists(const std::string &path) {
     if(lstat(path.c_str(),&st)==0) return true;
     if(errno!=ENOENT) throw std::runtime_error("Não foi possível verificar o destino: "+path);
     return false;
+}
+bool IsPackagePath(const std::string &path) {
+    auto extension=fs::path(path).extension().string();
+    std::transform(extension.begin(),extension.end(),extension.begin(),[](unsigned char c){return std::tolower(c);});
+    return extension==".pkg";
 }
 std::string UniqueTarget(const std::string &path) {
     if(!Exists(path)) return path;
@@ -131,7 +144,7 @@ void Download(const DriveEntry &entry,const std::string &destination,const std::
     if(!entry.ref.resource_key.empty()) url+="&resourcekey="+Encode(entry.ref.resource_key);
     std::lock_guard<std::mutex> net(network_mu);
     std::set<std::string> confirmations;
-    for(int attempt=0;attempt<6;++attempt) {
+    for(int attempt=0;!job->account&&attempt<6;++attempt) {
         CheckCancel(job);
         char *raw=nullptr;size_t length=0;prosperomgr_http_result result{};
         int rc=hldrive_http_probe(url.c_str(),&raw,&length,&result);
@@ -160,7 +173,9 @@ void Download(const DriveEntry &entry,const std::string &destination,const std::
             c.checked=true;uint64_t available=0;
             if(!CheckFreeSpaceAtDirectory(c.destination,static_cast<uint64_t>(std::max(0LL,total-loaded)),&available,&c.error)) c.job->cancel=true;
         }
-        hldrive_download_metrics metrics{};hldrive_http_download_metrics(&metrics);
+        hldrive_download_metrics metrics{};
+        if(c.job->account){metrics.connections=1;metrics.max_connections=1;metrics.reason=5;}
+        else hldrive_http_download_metrics(&metrics);
         std::lock_guard<std::mutex> lock(jobs_mu);c.job->loaded=loaded;c.job->total=total;
         c.job->connections=metrics.connections;c.job->max_connections=metrics.max_connections;c.job->transport_reason=metrics.reason;
         auto elapsed=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-c.started).count();
@@ -171,16 +186,25 @@ void Download(const DriveEntry &entry,const std::string &destination,const std::
     };
     auto canceled=[](void *opaque)->int {return static_cast<Context*>(opaque)->job->cancel?1:0;};
     prosperomgr_http_result result{};
-    int rc=prosperomgr_ps5_http_download(url.c_str(),temp.c_str(),&result,progress,&ctx,canceled,&ctx);
-    hldrive_download_metrics metrics{};hldrive_http_download_metrics(&metrics);
-    {std::lock_guard<std::mutex> lock(jobs_mu);job->connections=0;job->max_connections=metrics.max_connections;job->transport_reason=metrics.reason;}
-    LogEvent("Drive desempenho: conexoes="+std::to_string(metrics.max_connections)+" motivo="+std::to_string(metrics.reason)+" bytes="+std::to_string(result.bytes)+" tempo_ms="+std::to_string(result.total_ms)+" gravacoes="+std::to_string(metrics.write_calls)+" escrita_us="+std::to_string(metrics.write_us));
+    int rc=0;
+    if(job->account) {
+        try {DownloadAccountDrive(entry.ref,temp,progress,&ctx,canceled,&ctx);}
+        catch(...) {if(!ctx.error.empty()){job->cancel=false;throw std::runtime_error(ctx.error);}throw;}
+    }
+    else rc=prosperomgr_ps5_http_download(url.c_str(),temp.c_str(),&result,progress,&ctx,canceled,&ctx);
     if(!ctx.error.empty()) {job->cancel=false;throw std::runtime_error(ctx.error);}
+    hldrive_download_metrics metrics{};
+    if(job->account){metrics.max_connections=1;metrics.reason=5;}
+    else hldrive_http_download_metrics(&metrics);
+    {std::lock_guard<std::mutex> lock(jobs_mu);job->connections=0;job->max_connections=metrics.max_connections;job->transport_reason=metrics.reason;}
+    if(!job->account)LogEvent("Drive desempenho: conexoes="+std::to_string(metrics.max_connections)+" motivo="+std::to_string(metrics.reason)+" bytes="+std::to_string(result.bytes)+" tempo_ms="+std::to_string(result.total_ms)+" gravacoes="+std::to_string(metrics.write_calls)+" escrita_us="+std::to_string(metrics.write_us));
     CheckCancel(job);
     if(rc!=0) throw std::runtime_error(NetworkError(result));
     if(Exists(target)) throw std::runtime_error("Destino passou a existir; arquivo existente preservado.");
     if(rename(temp.c_str(),target.c_str())!=0) throw std::runtime_error("Não foi possível finalizar o arquivo no destino.");
-    std::lock_guard<std::mutex> lock(jobs_mu);++job->completed_files;
+    struct stat saved{};
+    if(lstat(target.c_str(),&saved)!=0)throw std::runtime_error("Nao foi possivel verificar o arquivo concluido.");
+    std::lock_guard<std::mutex> lock(jobs_mu);++job->completed_files;job->downloaded=saved;
 }
 void Copy(const DriveEntry &entry,const std::string &destination,const std::shared_ptr<Job> &job,std::set<std::string> &visited,int depth,int &count) {
     CheckCancel(job);
@@ -196,7 +220,7 @@ void Copy(const DriveEntry &entry,const std::string &destination,const std::shar
         else if(job->conflict=="keep_both") {next=UniqueTarget(next);exists=false;}
         else throw std::runtime_error("Pasta já existe: "+next+". Escolha outro destino.");
     }
-    auto listing=List(entry.ref);CheckCancel(job);
+    auto listing=List(entry.ref,job->account);CheckCancel(job);
     if(!exists && mkdir(next.c_str(),0755)!=0) throw std::runtime_error("Não foi possível criar a pasta de destino.");
     for(const auto &child:listing.entries) Copy(child,next,job,visited,depth+1,count);
 }
@@ -225,6 +249,7 @@ HttpResponse Error(const std::string &message,int status=400) {return HttpRespon
 bool BeginDriveMaintenance() {
     std::lock_guard<std::mutex> lock(jobs_mu);
     if(maintenance || worker_running || !pending.empty()) return false;
+    for(const auto &job:jobs)if(job->install_state=="queued"||job->install_state=="installing"||job->install_state=="unknown")return false;
     maintenance=true;return true;
 }
 void EndDriveMaintenance() {std::lock_guard<std::mutex> lock(jobs_mu);maintenance=false;}
@@ -253,31 +278,35 @@ void RegisterDriveRoutes(HttpServer *server,const Config &cfg) {
     server->Route("GET","/api/drive/list",[](const HttpRequest &req) {
         DriveRef ref;if(!ParseDriveFolder(req.Query("url"),&ref)) return Error("Cole um link https://drive.google.com/drive/folders/...");
         try {
-            auto listing=List(ref);std::vector<std::string> entries;
+            bool account=req.Query("account")=="1";
+            auto listing=List(ref,account);std::vector<std::string> entries;
             for(const auto &e:listing.entries) entries.push_back(JsonWriter().Str("id",e.ref.id).Str("name",e.name).Bool("is_dir",e.folder).Str("url",e.folder?RefUrl(e.ref):"").Done());
-            return HttpResponse::Json(JsonWriter().Str("name",listing.name).Str("url",RefUrl(ref)).Raw("entries",JsonWriter::Array(entries)).Done());
+            return HttpResponse::Json(JsonWriter().Str("name",listing.name).Str("url",RefUrl(ref)).Bool("account",account).Raw("entries",JsonWriter::Array(entries)).Done());
         } catch(const std::exception &e) {return Error(e.what(),502);}
     });
     server->Route("POST","/api/drive/copy",[](const HttpRequest &req) {
         DriveRef ref;if(!ParseDriveFolder(JsonExtractString(req.body,"url"),&ref)) return Error("Pasta do Drive inválida.");
         auto ids=JsonExtractStringArray(req.body,"ids");auto destination=JsonExtractString(req.body,"destination");
+        bool account=JsonExtractBool(req.body,"account",false);
         auto conflict=JsonExtractString(req.body,"conflict");if(conflict.empty())conflict="skip";
         if(conflict!="skip"&&conflict!="keep_both"&&conflict!="cancel") return Error("Política de conflito inválida.");
         if(ids.empty()||ids.size()>32) return Error("Selecione entre 1 e 32 itens.");
         try {
-            CheckDirectory(destination);auto listing=List(ref);std::vector<DriveEntry> selected;std::set<std::string> seen;
+            CheckDirectory(destination);auto listing=List(ref,account);std::vector<DriveEntry> selected;std::set<std::string> seen;
             for(const auto &id:ids) {
                 auto it=std::find_if(listing.entries.begin(),listing.entries.end(),[&](const DriveEntry &e){return e.ref.id==id;});
-                if(it==listing.entries.end()) return Error("Arquivo não está mais na pasta pública.");
+                if(it==listing.entries.end()) return Error("Arquivo nao esta mais na pasta selecionada.");
                 if(seen.insert(id).second) selected.push_back(*it);
             }
             std::lock_guard<std::mutex> lock(jobs_mu);
             if(maintenance) return Error("HLDRIVE em manutenção ou encerrando.",409);
+            for(const auto &j:jobs)if(j->install_state=="queued"||j->install_state=="installing"||j->install_state=="unknown")return Error("Aguarde a instalacao do PKG.",409);
             size_t active=0;for(const auto &j:jobs) if(j->state=="queued"||j->state=="running") ++active;
             if(active+selected.size()>32) return Error("Fila cheia. Aguarde os downloads atuais.",409);
             std::vector<std::string> result;
             for(const auto &entry:selected) {
-                auto job=std::make_shared<Job>();job->id=std::to_string(next_id++);job->name=entry.name;job->destination=destination;job->conflict=conflict;
+                auto job=std::make_shared<Job>();job->id=std::to_string(next_id++);job->name=entry.name;job->destination=destination;job->conflict=conflict;job->account=account;
+                job->package_file=!entry.folder&&IsPackagePath(entry.name);
                 jobs.push_back(job);pending.push_back({job,entry});result.push_back(JsonWriter::Quote(job->id));
             }
             while(jobs.size()>64 && jobs.front()->state!="queued" && jobs.front()->state!="running") jobs.pop_front();
@@ -287,8 +316,45 @@ void RegisterDriveRoutes(HttpServer *server,const Config &cfg) {
     });
     server->Route("GET","/api/drive/jobs",[](const HttpRequest &) {
         std::lock_guard<std::mutex> lock(jobs_mu);std::vector<std::string> list;
-        for(const auto &j:jobs) list.push_back(JsonWriter().Str("id",j->id).Str("name",j->name).Str("state",j->state).Str("destination",j->destination).Str("current",j->current).Str("error",j->error).Str("notice",j->notice).Str("conflict",j->conflict).Int("loaded",j->loaded).Int("total",j->total).Int("files",j->completed_files).Int("skipped",j->skipped_files).Int("speed",j->speed).Int("average_speed",j->average_speed).Int("connections",j->connections).Int("max_connections",j->max_connections).Int("transport_reason",j->transport_reason).Done());
+        for(const auto &j:jobs) list.push_back(JsonWriter().Str("id",j->id).Str("name",j->name).Str("state",j->state).Str("destination",j->destination).Str("current",j->current).Str("error",j->error).Str("notice",j->notice).Str("conflict",j->conflict).Int("loaded",j->loaded).Int("total",j->total).Int("files",j->completed_files).Int("skipped",j->skipped_files).Int("speed",j->speed).Int("average_speed",j->average_speed).Int("connections",j->connections).Int("max_connections",j->max_connections).Int("transport_reason",j->transport_reason).Bool("package_ready",j->state=="done"&&j->completed_files==1&&j->package_file).Str("install_state",j->install_state).Str("install_error",j->install_error).Int("install_loaded",j->install_loaded).Int("install_total",j->install_total).Done());
         return HttpResponse::Json(JsonWriter().Raw("jobs",JsonWriter::Array(list)).Done());
+    });
+    server->Route("POST","/api/drive/install",[](const HttpRequest &req) {
+        auto id=JsonExtractString(req.body,"id");
+        if(JsonExtractString(req.body,"confirm")!="INSTALL")return Error("Confirme a instalacao do PKG na interface.");
+        std::lock_guard<std::mutex> lock(jobs_mu);
+        if(maintenance||worker_running||!pending.empty())return Error("Aguarde os downloads antes de instalar o PKG.",409);
+        auto found=std::find_if(jobs.begin(),jobs.end(),[&](const auto &j){return j->id==id;});
+        if(found==jobs.end())return Error("Download nao encontrado.",404);
+        auto job=*found;
+        if(job->state!="done"||job->completed_files!=1||!job->package_file)return Error("Selecione um PKG baixado e concluido.");
+        if(!job->install_state.empty()&&job->install_state!="error")return Error("Este PKG ja foi enviado ao instalador.",409);
+        std::string error;
+        if(!BeginImmediateFileMutation(&error))return Error("Outra operacao de arquivos esta ativa: "+error,409);
+        try {
+            CheckDirectory(fs::path(job->current).parent_path().string());
+            struct stat now{};const auto &saved=job->downloaded;
+            if(lstat(job->current.c_str(),&now)!=0||!S_ISREG(now.st_mode)||now.st_dev!=saved.st_dev||now.st_ino!=saved.st_ino||now.st_size!=saved.st_size||now.st_mtime!=saved.st_mtime||now.st_mtim.tv_nsec!=saved.st_mtim.tv_nsec||now.st_ctime!=saved.st_ctime||now.st_ctim.tv_nsec!=saved.st_ctim.tv_nsec||!HasPackageHeader(job->current))
+                throw std::runtime_error("PKG alterado, removido ou invalido. Baixe novamente antes de instalar.");
+            uint64_t available=0;
+            if(!CheckFreeSpaceAtDirectory("/user/app",static_cast<uint64_t>(now.st_size)+512ull*1024*1024,&available,&error))
+                throw std::runtime_error("Espaco insuficiente para instalar no PS5: "+error);
+            job->install_state="queued";job->install_error.clear();
+            RunOnWorker([job] {
+                try {
+                    {std::lock_guard<std::mutex> guard(jobs_mu);job->install_state="installing";}
+                    InstallLocalPackage(job->current,[job](const std::string &phase,long long loaded,long long total) {
+                        std::lock_guard<std::mutex> guard(jobs_mu);job->install_state=phase=="unknown"?"unknown":"installing";job->install_loaded=loaded;job->install_total=total;
+                    });
+                    std::lock_guard<std::mutex> guard(jobs_mu);job->install_state="done";
+                } catch(const std::exception &e) {
+                    LogEvent(std::string("PKG: ")+e.what());
+                    std::lock_guard<std::mutex> guard(jobs_mu);job->install_state="error";job->install_error=e.what();
+                }
+                EndImmediateFileMutation();
+            });
+            return HttpResponse::Json("{\"ok\":true}",202);
+        }catch(const std::exception &e){EndImmediateFileMutation();return Error(e.what());}
     });
     server->Route("POST","/api/drive/cancel",[](const HttpRequest &req) {
         auto id=JsonExtractString(req.body,"id");std::lock_guard<std::mutex> lock(jobs_mu);
@@ -297,7 +363,7 @@ void RegisterDriveRoutes(HttpServer *server,const Config &cfg) {
     });
     server->Route("POST","/api/drive/clear",[](const HttpRequest &) {
         std::lock_guard<std::mutex> lock(jobs_mu);
-        std::erase_if(jobs,[](const auto &j){return j->state!="queued"&&j->state!="running";});
+        std::erase_if(jobs,[](const auto &j){return j->state!="queued"&&j->state!="running"&&j->install_state!="queued"&&j->install_state!="installing"&&j->install_state!="unknown";});
         return HttpResponse::Json("{\"ok\":true}");
     });
     server->Route("GET","/api/drive/config",[cfg](const HttpRequest &) {

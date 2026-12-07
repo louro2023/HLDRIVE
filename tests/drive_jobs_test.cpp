@@ -26,6 +26,14 @@ bool BeginImmediateFileMutation(std::string *e){if(file_lock){*e="busy";return f
 void EndImmediateFileMutation(){file_lock=false;}
 bool IsKernelUnsafePath(const std::string &p){return p=="/dev"||p=="/proc"||p=="/sys"||p=="/kern";}
 bool CheckFreeSpaceAtDirectory(const std::string &,uint64_t,uint64_t *,std::string *e){if(mode==3){*e="no space";return false;}return true;}
+bool DriveAccountConnected(){return true;}
+hldrive::DriveListing ListAccountDrive(const hldrive::DriveRef &){return {"Private",{{{"private-file",""},"private.pkg",false}}};}
+void DownloadAccountDrive(const hldrive::DriveRef &,const std::string &path,prosperomgr_ps5_http_progress_fn progress,void *opaque,prosperomgr_ps5_http_cancel_fn cancel,void *cancel_data){
+ progress(0,256,opaque);if(cancel(cancel_data))throw std::runtime_error("cancel");
+ std::ofstream f(path,std::ios::binary);std::string pkg(256,'\0');pkg.replace(0,4,"\x7f" "CNT");f<<pkg;f.close();progress(256,256,opaque);
+}
+bool HasPackageHeader(const std::string &path){return std::filesystem::file_size(path)>=256;}
+void InstallLocalPackage(const std::string &,const std::function<void(const std::string &,long long,long long)> &progress){progress("installing",128,256);progress("completed",256,256);}
 }
 extern "C" {
 int sceUserServiceInitialize(void *){return user_result;}
@@ -104,6 +112,23 @@ int main(){
  assert(Call("POST /api/drive/copy",folderBody).status==202);Run();assert(jobs.back()->state=="done");assert(jobs.back()->skipped_files==1);assert(jobs.back()->completed_files==1);
  assert(fs::file_size(dest+"/Sub/test.pkg")==8);assert(fs::file_size(dest+"/Sub/new.pkg")==7);
  fs::remove(dest+"/Sub/test.pkg");fs::remove(dest+"/Sub/new.pkg");fs::remove(dest+"/Sub");
+ // Account mode must reach both the metadata and download adapters, with explicit install confirmation.
+ auto privateBody=JsonWriter().Str("url","https://drive.google.com/drive/folders/root").Raw("ids","[\"private-file\"]").Str("destination",dest).Bool("account",true).Done();
+ assert(Call("POST /api/drive/copy",privateBody).status==202);Run();
+ auto privateJob=jobs.back();assert(privateJob->state=="done"&&privateJob->completed_files==1);
+ assert(fs::file_size(dest+"/private.pkg")==256);
+ auto installBody=JsonWriter().Str("id",privateJob->id).Str("confirm","INSTALL").Done();
+ assert(Call("POST /api/drive/install",JsonWriter().Str("id",privateJob->id).Done()).status==400);
+ assert(Call("POST /api/drive/install",installBody).status==202);
+ assert(!BeginDriveMaintenance());
+ Call("POST /api/drive/clear","{}");assert(std::find(jobs.begin(),jobs.end(),privateJob)!=jobs.end());
+ assert(Call("POST /api/drive/install",installBody).status==409);Run();
+ assert(privateJob->install_state=="done"&&fs::exists(dest+"/private.pkg"));
+ assert(Call("POST /api/drive/install",installBody).status==409);
+ // A changed file must not be sent to the installer under a stale completed download.
+ privateJob->install_state="error";{std::ofstream changed(dest+"/private.pkg",std::ios::app);changed<<"changed";}
+ assert(Call("POST /api/drive/install",installBody).status==400);assert(!file_lock);
+ fs::remove(dest+"/private.pkg");
  fs::remove(dest);
  std::cout<<"Drive jobs: successful copy, collision, partial cleanup, quota, disk full, traversal, symlink and cancellation passed\n";
 }

@@ -30,6 +30,7 @@ const http=require('node:http');
    const entries=[{id:'folder',name:'Documentos',is_dir:true,url:folder},{id:'backup',name:'Backup completo.zip',is_dir:false},{id:'file',name:'Arquivo de demonstração.pkg',is_dir:false}];
    const fixtures={
     '/api/status':{name:'HLDRIVE'},'/api/drive/config':{url:folder},
+    '/api/drive/auth/status':{configured:false,connected:false},
     '/api/drive/list':{name:'Minha biblioteca',url:folder,entries},'/api/drive/jobs':{jobs},
     '/api/ftp/list':{path:'/data',entries:[{name:'Downloads',is_dir:true,size:0,modified:'2026-10-16 12:00:00',mode:493},{name:'Arquivo de demonstração.zip',is_dir:false,size:16777216,modified:'2026-10-16 12:00:00',mode:420}]},
     '/api/ftp/storage':{volumes:[{path:'/data',label:'SSD interno',kind:'internal',total:1000000000000,free:650000000000}]},

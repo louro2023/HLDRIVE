@@ -28,6 +28,7 @@ const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg'
    if(!u.pathname.startsWith('/api/'))return route.continue();
    requests.push({method:req.method(),path:u.pathname,url:u.searchParams.get('url')});
    if(u.pathname==='/api/status')return route.fulfill({status:online?200:503,json:online?{name:'HLDRIVE'}:{error:'offline'}});
+   if(u.pathname==='/api/drive/auth/status')return route.fulfill({json:{configured:false,connected:false}});
    if(u.pathname==='/api/drive/jobs')return route.fulfill({json:{jobs:[]}});
    if(u.pathname==='/api/drive/config'){
     if(req.method()==='POST')saved.push(req.postDataJSON().url);

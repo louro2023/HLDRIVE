@@ -26,6 +26,7 @@ const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg'
    if(!u.pathname.startsWith('/api/'))return route.continue();
    if(u.pathname==='/api/status')return route.fulfill({json:{name:'HLDRIVE'}});
    if(u.pathname==='/api/drive/config')return route.fulfill({json:{url:''}});
+   if(u.pathname==='/api/drive/auth/status')return route.fulfill({json:{configured:false,connected:false}});
    if(u.pathname==='/api/drive/jobs')return route.fulfill({json:{jobs:[]}});
    if(u.pathname==='/api/drive/list'){
     listings.push(u.searchParams.get('url'));

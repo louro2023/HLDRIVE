@@ -19,3 +19,5 @@ Os fontes e scripts publicados permitem recompilar o payload e substituir a bibl
 Referências de implementação e interoperabilidade: [ps5-browser-app](https://github.com/kvnhrt/ps5-browser-app), [gdown](https://github.com/wkentaro/gdown), [Payload Manager](https://github.com/itsPLK/ps5-payload-manager) e [Relapse](https://github.com/soniciso1/relapse). Consulte o README e a documentação de compatibilidade para o papel de cada referência. Overdrive foi referência documental, sem incorporação de seu navegador/código.
 
 As artes em `assets/branding` foram geradas para HLDRIVE; seus prompts e usos estão documentados nessa pasta. O projeto não é afiliado a Sony/PlayStation ou Google.
+
+O ABI do instalador PKG, o mapeamento de `/data` para `/user/data` e a seleção de credenciais por firmware foram conferidos com a referência [PS5 Download Manager 1.2.0](https://github.com/jpemendonca/PS5-Download-Manager), sob GPL v3. O adaptador `pkg_install.cpp` usa essa interface de interoperabilidade; o gerenciador e a fila da referência não foram incorporados.

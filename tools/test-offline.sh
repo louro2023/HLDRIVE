@@ -19,3 +19,6 @@ g++ -std=c++20 -Isource/backend/include -Ibuild/test-include tests/lifecycle_tes
 ./build/lifecycle_test
 g++ -std=c++20 -Itests/stubs -Isource/backend/include -Ibuild/test-include tests/media_shortcut_test.cpp -o build/media_shortcut_test
 ./build/media_shortcut_test
+g++ -std=c++20 -Wall -Wextra -Itests/stubs -Isource/backend/include tests/pkg_install_test.cpp -ldl -pthread -o build/pkg_install_test
+./build/pkg_install_test
+python3 tools/test-drive-account.py

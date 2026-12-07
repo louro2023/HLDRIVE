@@ -1,5 +1,13 @@
 # Histórico de alterações
 
+## v1.2.0-dev.1 — 2026-12-07 — compilação de desenvolvimento
+
+- Autorização OAuth com cliente próprio, retorno local no PS5, PKCE S256 e renovação de acesso.
+- Listagem paginada de pastas privadas e download autenticado direto para o console, com uma conexão, cancelamento e verificação de tamanho.
+- Instalação confirmada de PKGs individuais baixados nesta execução, verificação de cabeçalho/arquivo, preservação da origem e acompanhamento pelo instalador do PS5.
+- Interface em português, inglês e espanhol; testes locais de OAuth/Drive por HTTPS, adaptador de instalação e fluxo completo no navegador.
+- Autorização real do Google no navegador PS5 e instalação em firmware real ainda dependem de teste no console.
+
 ## v1.1.5-rc.1 — 2026-12-07 — compilação local para validação no console
 
 - Pop-up do Drive no dispositivo em uso e abertura nativa do navegador no PS5.

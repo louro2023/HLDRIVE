@@ -4,6 +4,28 @@
 #include <cstdlib>
 
 namespace prospero {
+namespace {
+bool UnicodeEscape(const std::string &json,size_t &pos,std::string &out) {
+    auto hex=[&](size_t start)->int {
+        if(start+4>json.size())return -1;
+        int value=0;
+        for(size_t i=start;i<start+4;++i){unsigned char c=json[i];int digit=c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:c>='A'&&c<='F'?c-'A'+10:-1;if(digit<0)return -1;value=value*16+digit;}
+        return value;
+    };
+    int code=hex(pos+1);if(code<0)return false;
+    pos+=4;
+    if(code>=0xd800&&code<=0xdbff){
+        if(pos+6>=json.size()||json[pos+1]!='\\'||json[pos+2]!='u')return false;
+        int low=hex(pos+3);if(low<0xdc00||low>0xdfff)return false;
+        code=0x10000+((code-0xd800)<<10)+(low-0xdc00);pos+=6;
+    }else if(code>=0xdc00&&code<=0xdfff)return false;
+    if(code<0x80)out+=static_cast<char>(code);
+    else if(code<0x800){out+=static_cast<char>(0xc0|(code>>6));out+=static_cast<char>(0x80|(code&63));}
+    else if(code<0x10000){out+=static_cast<char>(0xe0|(code>>12));out+=static_cast<char>(0x80|((code>>6)&63));out+=static_cast<char>(0x80|(code&63));}
+    else {out+=static_cast<char>(0xf0|(code>>18));out+=static_cast<char>(0x80|((code>>12)&63));out+=static_cast<char>(0x80|((code>>6)&63));out+=static_cast<char>(0x80|(code&63));}
+    return true;
+}
+}
 
 std::string JsonExtractString(const std::string &json, const std::string &key) {
     const std::string needle = "\"" + key + "\"";
@@ -28,6 +50,9 @@ std::string JsonExtractString(const std::string &json, const std::string &key) {
                 case 'r': out += '\r'; break;
                 case '"': out += '"'; break;
                 case '\\': out += '\\'; break;
+                case 'b': out += '\b'; break;
+                case 'f': out += '\f'; break;
+                case 'u': if(!UnicodeEscape(json,pos,out))return "";break;
                 default: out += json[pos];
             }
         } else {
@@ -147,6 +172,9 @@ std::vector<std::string> JsonExtractStringArray(const std::string &json, const s
                     case 'r': item += '\r'; break;
                     case '"': item += '"'; break;
                     case '\\': item += '\\'; break;
+                    case 'b': item += '\b'; break;
+                    case 'f': item += '\f'; break;
+                    case 'u': if(!UnicodeEscape(json,pos,item))return {};break;
                     default: item += json[pos];
                 }
             } else {

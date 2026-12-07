@@ -1,5 +1,7 @@
 # Teste de login Google no PS5
 
+Este documento descreve o teste antigo do site. Na compilação 1.2.0-dev.1, use o novo [fluxo de conexão OAuth e instalação de PKG](GOOGLE-DRIVE-ACCOUNT.md) para conectar o payload.
+
 Na aba Google Drive, expanda **Testar login Google no PS5**. Anote antes o endereço do HLDRIVE, por exemplo `http://IP_DO_PS5:8081/?console=1`.
 
 1. Selecione **Abrir login oficial do Google** no próprio PS5. O link navega na mesma janela para `accounts.google.com`, com destino ao site do Drive; não usa iframe, proxy, formulário próprio nem alteração de user-agent.

@@ -31,7 +31,8 @@ const http=require('node:http');
     if(u.origin!==origin){external.push(u.href);return route.fulfill({contentType:'text/html',body:'<p>Google navigation intercepted for local test</p>'});}
     if(u.pathname==='/api/status')return route.fulfill({json:{name:'HLDRIVE'}});
     if(u.pathname==='/api/drive/config')return route.fulfill({json:{url:''}});
-    if(u.pathname==='/api/drive/jobs')return route.fulfill({json:{jobs:[]}});
+    if(u.pathname==='/api/drive/auth/status')return route.fulfill({json:{configured:false,connected:false}});
+   if(u.pathname==='/api/drive/jobs')return route.fulfill({json:{jobs:[]}});
     return route.continue();
    });
    await page.goto(origin+'/?console=1');
@@ -39,7 +40,7 @@ const http=require('node:http');
    const link=page.getByRole('link',{name:label,exact:true});
    assert.equal(await link.getAttribute('referrerpolicy'),'no-referrer');
    assert.equal(await link.getAttribute('target'),null);
-   assert.equal(await page.locator('input[type=password]').count(),0);
+   assert.equal(await page.locator('input[type=password]:visible').count(),0);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
    assert.deepEqual(external,[]);
    await link.click();

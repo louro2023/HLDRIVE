@@ -2,6 +2,8 @@ import { useI18n } from '../lib/i18n.jsx'
 import { driveMessage } from '../lib/driveMessages.js'
 import { useEffect, useRef, useState } from 'react'
 import PathPickerModal from '../components/PathPickerModal.jsx'
+import DriveAccountPanel from '../components/DriveAccountPanel.jsx'
+import { Dialog } from '../components/Dialog.jsx'
 import { FolderIcon, FileIcon, CopyIcon, DownloadIcon } from '../components/icons.jsx'
 async function driveRequest(path, body, t) {
   const response = await fetch(`/api/drive/${path}`, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)})
@@ -50,6 +52,7 @@ export default function DriveView({connection,onOpenFiles}) {
   const [destination,setDestination]=useState('/data'), [pollError,setPollError]=useState('')
   const [conflict,setConflict]=useState('skip')
   const [savedLinks,setSavedLinks]=useState(loadLinks), [linkName,setLinkName]=useState('')
+  const [installConfirm,setInstallConfirm]=useState(null),[installBusy,setInstallBusy]=useState(false)
   const currentFolder=folderKey(url.trim())
   const alreadySaved=!!currentFolder&&savedLinks.some(link=>folderKey(link.url)===currentFolder)
   function updateLinks(next) {
@@ -70,13 +73,13 @@ export default function DriveView({connection,onOpenFiles}) {
     const poll=async()=>{try {const data=await request('jobs');if(alive){setJobs(data.jobs||[]);setPollError('')}}catch(e){if(alive)setPollError(e.message||t('hldrive.pollError'))}finally{if(alive)timer=setTimeout(poll,1500)}}
     poll(); return()=>{alive=false;clearTimeout(timer)}
   },[connection])
-  async function browse(next, history) {
+  async function browse(next, history, account=false) {
     const seq=++generation.current;setBusy(true);setError('');setNotice('')
     try {
-      const data=await request(`list?url=${encodeURIComponent(next.trim())}`)
+      const data=await request(`list?url=${encodeURIComponent(next.trim())}${account?'&account=1':''}`)
       if(seq!==generation.current)return
       setListing(data);setSelected(new Set());setSearch('');setCrumbs([...history,{name:data.name||t('hldrive.folder'),url:data.url}])
-      if(history.length===0){await request('config',{url:data.url});setUrl(data.url)}
+      if(history.length===0&&!account){await request('config',{url:data.url});setUrl(data.url)}
     } catch(e){if(seq===generation.current)setError(e.message)}finally{if(seq===generation.current)setBusy(false)}
   }
   function openBrowser() {
@@ -93,7 +96,7 @@ export default function DriveView({connection,onOpenFiles}) {
     } catch(e) {setError(`${t('hldrive.consoleBrowserFailed')} ${e.message}`)}
   }
   function copySelection() {
-    setClipboard({url:listing.url,ids:[...selected]})
+    setClipboard({url:listing.url,ids:[...selected],account:!!listing.account})
     setNotice({key:'copied',vars:{count:selected.size}})
   }
   async function paste(path) {
@@ -110,8 +113,23 @@ export default function DriveView({connection,onOpenFiles}) {
   }
   const filtered=(listing?.entries||[]).filter(e=>e.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()))
   const entries=[...filtered].sort((a,b)=>a.is_dir===b.is_dir?a.name.localeCompare(b.name,locale):a.is_dir?-1:1)
-  const active=jobs.some(j=>j.state==='running'||j.state==='queued')
+  const active=jobs.some(j=>j.state==='running'||j.state==='queued'||['queued','installing','unknown'].includes(j.install_state))
+  function accountChanged(connected) {
+    if(!connected){
+      if(listing?.account){generation.current++;setListing(null);setCrumbs([]);setSelected(new Set());setBusy(false)}
+      if(clipboard?.account)setClipboard(null)
+    } else if(new URLSearchParams(window.location.search).get('drive_account')==='1') {
+      const location=new URL(window.location.href);location.searchParams.delete('drive_account');window.history.replaceState(null,'',location)
+      browse('https://drive.google.com/drive/folders/root',[],true)
+    }
+  }
+  async function installPackage() {
+    setInstallBusy(true);setError('')
+    try {await request('install',{id:installConfirm.id,confirm:'INSTALL'});setInstallConfirm(null);const data=await request('jobs');setJobs(data.jobs||[])}
+    catch(e){setError(e.message)}finally{setInstallBusy(false)}
+  }
   return <div className="hldrive-drive mx-auto max-w-[1500px] space-y-5">
+    <DriveAccountPanel connection={connection} active={active||busy} onConnected={accountChanged} onBrowse={()=>browse('https://drive.google.com/drive/folders/root',[],true)}/>
     <section className="hldrive-drive-panel pmgr-panel rounded-2xl border border-panel-border p-5">
       <h2 className="text-lg font-bold">{t('hldrive.library')}</h2>
       <p className="mt-1 text-sm text-text-dim">{t('hldrive.intro')}</p>
@@ -155,14 +173,14 @@ export default function DriveView({connection,onOpenFiles}) {
     {notice&&<div role="status" className="rounded-xl bg-accent/10 p-4 text-sm">{t(`hldrive.${notice.key}`,notice.vars)}</div>}
     {listing&&<section className="hldrive-library-panel pmgr-panel overflow-hidden rounded-2xl border border-panel-border">
       <div className="flex flex-wrap items-center gap-2 border-b border-panel-border p-4">
-        <nav aria-label={t('hldrive.folders')} className="flex flex-1 flex-wrap gap-2 text-sm">{crumbs.map((c,i)=><span key={`${c.url}-${i}`}><button disabled={busy||active} className="text-accent hover:underline" onClick={()=>browse(c.url,crumbs.slice(0,i))}>{c.name}</button>{i<crumbs.length-1?' / ':''}</span>)}</nav>
-        <button className={button} disabled={busy||active} onClick={()=>browse(listing.url,crumbs.slice(0,-1))}>{t('hldrive.refresh')}</button>
+        <nav aria-label={t('hldrive.folders')} className="flex flex-1 flex-wrap gap-2 text-sm">{crumbs.map((c,i)=><span key={`${c.url}-${i}`}><button disabled={busy||active} className="text-accent hover:underline" onClick={()=>browse(c.url,crumbs.slice(0,i),!!listing.account)}>{c.name}</button>{i<crumbs.length-1?' / ':''}</span>)}</nav>
+        <button className={button} disabled={busy||active} onClick={()=>browse(listing.url,crumbs.slice(0,-1),!!listing.account)}>{t('hldrive.refresh')}</button>
       </div>
       <div className="flex flex-wrap items-center gap-3 p-4">
         <input aria-label={t('hldrive.search')} value={search} onChange={e=>setSearch(e.target.value)} placeholder={t('hldrive.searchPlaceholder')} className="min-w-0 flex-1 rounded-lg border border-panel-border bg-bg px-3 py-2 text-sm"/>
         <button className={button} disabled={!selected.size||busy||active} onClick={copySelection}><span className="flex items-center gap-2"><CopyIcon size={16}/>{t('hldrive.copy',{count:selected.size})}</span></button>
         <button className={button} disabled={!clipboard||busy||active} onClick={()=>setPicker(clipboard)}>{t('hldrive.paste')}</button>
-        <button className={button} disabled={!selected.size||busy||active} onClick={()=>setPicker({url:listing.url,ids:[...selected]})}>{t('hldrive.downloadSelected')}</button>
+        <button className={button} disabled={!selected.size||busy||active} onClick={()=>setPicker({url:listing.url,ids:[...selected],account:!!listing.account})}>{t('hldrive.downloadSelected')}</button>
       </div>
       <label className="flex flex-wrap items-center gap-3 px-4 pb-4 text-sm text-text-dim">{t('hldrive.ifExists')}
         <select aria-label={t('hldrive.conflicts')} value={conflict} disabled={active||busy||!!picker} onChange={e=>setConflict(e.target.value)} className="rounded-lg border border-panel-border bg-bg px-3 py-2 text-text">
@@ -170,7 +188,7 @@ export default function DriveView({connection,onOpenFiles}) {
         </select>
       </label>
       <div className="overflow-auto"><table className="w-full text-left text-sm"><thead className="bg-panel-2 text-text-dim"><tr><th className="w-12 p-4"><input type="checkbox" aria-label={t('hldrive.selectAll')} checked={entries.length>0&&entries.every(e=>selected.has(e.id))} onChange={e=>setSelected(e.target.checked?new Set(entries.map(x=>x.id)):new Set())}/></th><th className="p-3">{t('hldrive.name')}</th><th className="p-3">{t('hldrive.type')}</th><th className="p-3">{t('hldrive.action')}</th></tr></thead>
-        <tbody>{entries.map(entry=><tr key={entry.id} className="border-t border-panel-border hover:bg-panel-2"><td className="p-4"><input type="checkbox" aria-label={t('hldrive.select',{name:entry.name})} checked={selected.has(entry.id)} onChange={()=>setSelected(prev=>{const next=new Set(prev);next.has(entry.id)?next.delete(entry.id):next.add(entry.id);return next})}/></td><td className="p-3"><button disabled={!entry.is_dir||busy||active} onClick={()=>browse(entry.url,crumbs)} className={`flex items-center gap-3 text-left ${entry.is_dir?'text-accent':'text-text'}`}>{entry.is_dir?<FolderIcon size={20}/>:<FileIcon size={20}/>}<span className="break-all">{entry.name}</span></button></td><td className="p-3 text-text-dim">{entry.is_dir?t('hldrive.folder'):t('hldrive.file')}</td><td className="p-3"><button className={button} disabled={busy||active} onClick={()=>setPicker({url:listing.url,ids:[entry.id]})}><span className="flex items-center gap-2"><DownloadIcon size={16}/>{t('hldrive.download')}</span></button></td></tr>)}</tbody>
+        <tbody>{entries.map(entry=><tr key={entry.id} className="border-t border-panel-border hover:bg-panel-2"><td className="p-4"><input type="checkbox" aria-label={t('hldrive.select',{name:entry.name})} checked={selected.has(entry.id)} onChange={()=>setSelected(prev=>{const next=new Set(prev);next.has(entry.id)?next.delete(entry.id):next.add(entry.id);return next})}/></td><td className="p-3"><button disabled={!entry.is_dir||busy||active} onClick={()=>browse(entry.url,crumbs,!!listing.account)} className={`flex items-center gap-3 text-left ${entry.is_dir?'text-accent':'text-text'}`}>{entry.is_dir?<FolderIcon size={20}/>:<FileIcon size={20}/>}<span className="break-all">{entry.name}</span></button></td><td className="p-3 text-text-dim">{entry.is_dir?t('hldrive.folder'):t('hldrive.file')}</td><td className="p-3"><button className={button} disabled={busy||active} onClick={()=>setPicker({url:listing.url,ids:[entry.id],account:!!listing.account})}><span className="flex items-center gap-2"><DownloadIcon size={16}/>{t('hldrive.download')}</span></button></td></tr>)}</tbody>
       </table></div>
       {!entries.length&&<p className="p-8 text-center text-text-dim">{search?t('hldrive.noResults'):t('hldrive.empty')}</p>}
       <p className="border-t border-panel-border p-4 text-xs text-text-dim">{t('hldrive.listingHint',{count:listing.entries.length})}</p>
@@ -190,10 +208,20 @@ export default function DriveView({connection,onOpenFiles}) {
         {job.transport_reason>=0&&<p className="mt-1 text-xs text-text-dim">{job.transport_reason===0?t('hldrive.parallelMode',{active:job.connections||0,max:job.max_connections||0}):t(`hldrive.sequentialReason${job.transport_reason}`)}</p>}
         {job.notice&&<p role="status" className="mt-2 text-sm text-warn">{driveMessage(job.notice,t)}</p>}
         {job.error&&<p role="alert" className="mt-2 text-sm text-err">{driveMessage(job.error,t)}</p>}
+        {job.package_ready&&(!job.install_state||job.install_state==='error')&&<button className={`${button} mt-3`} disabled={active||installBusy||connection!=='online'} onClick={()=>setInstallConfirm(job)}>{t('hldrive.installPkg')}</button>}
+        {job.install_state&&<div className="mt-3 text-sm" role="status">
+          <p>{t(`hldrive.installState_${job.install_state}`)}</p>
+          {job.install_total>0&&<progress className="mt-2 w-full" aria-label={t('hldrive.installPkg')} max={job.install_total} value={job.install_loaded}/>}
+          {job.install_error&&<p className="mt-2 text-err">{job.install_error}</p>}
+        </div>}
         {(job.state==='running'||job.state==='queued')&&<button className={`${button} mt-3`} onClick={()=>request('cancel',{id:job.id}).catch(e=>setError(e.message))}>{t('hldrive.cancel')}</button>}
       </article>)}</div>
       <p className="mt-4 text-xs text-text-dim">{t('hldrive.queueHint')}</p>
     </section>
     {picker&&<PathPickerModal title={t('hldrive.paste')} description={t('hldrive.destinationHint',{policy:t(conflict==='skip'?'hldrive.skip':conflict==='keep_both'?'hldrive.keepBoth':'hldrive.cancelItem')})} initialPath={destination} actionLabel={t('hldrive.startCopy')} validateSelection={p=>p==='/data'||p.startsWith('/data/')||p.startsWith('/mnt/usb')||p.startsWith('/mnt/ext')?'':t('hldrive.destinationError')} onClose={()=>setPicker(null)} onSelect={paste}/>}
+    {installConfirm&&<Dialog title={t('hldrive.installPkg')} description={t('hldrive.installConfirmHint')} onClose={()=>{if(!installBusy)setInstallConfirm(null)}} renderFooter={()=><><button autoFocus className={button} disabled={installBusy} onClick={()=>setInstallConfirm(null)}>{t('hldrive.cancel')}</button><button className={button} disabled={installBusy||active} onClick={installPackage}>{t('hldrive.installPkg')}</button></>}>
+      <p className="break-all text-sm">{installConfirm.current}</p>
+      {error&&<p role="alert" className="mt-3 text-sm text-err">{driveMessage(error,t)}</p>}
+    </Dialog>}
   </div>
 }

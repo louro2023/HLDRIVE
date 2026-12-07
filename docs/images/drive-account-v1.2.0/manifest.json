@@ -1,0 +1,17 @@
+{
+  "version": "1.2.0-dev.1",
+  "simulated": true,
+  "googleOpening": "Local illustration, not a PS5 or Google screenshot",
+  "screenshots": [
+    "01-interface.png",
+    "02-google-opening.png",
+    "03-private-folders.png",
+    "04-download-completed.png",
+    "05-install-confirmation.png",
+    "06-install-progress.png",
+    "07-install-completed.png"
+  ],
+  "externalRequests": 0,
+  "realDownloads": 0,
+  "realInstalls": 0
+}

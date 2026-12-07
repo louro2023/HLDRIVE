@@ -5,6 +5,7 @@
 #include "jailbreak.hpp"
 #include "log.hpp"
 #include "lifecycle.hpp"
+#include "drive_account.hpp"
 #include <chrono>
 #include <cstdio>
 #include <csignal>
@@ -32,6 +33,7 @@ int main() {
     sceNetCtlInit();ConfigurePersistentLog(cfg.log_file);InstallCrashStack();
     InitializeJobQueue();InitializeFileJobs(cfg);
     HttpServer server(Config::kHttpPort);RegisterFileRoutes(&server,cfg);RegisterDriveRoutes(&server,cfg);
+    RegisterDriveAccountRoutes(&server,cfg);
     RegisterLifecycleRoutes(&server,cfg);
     if(!server.Start()) {LogEvent("HLDRIVE: porta HTTP indisponível.");return 1;}
     const int user_service = sceUserServiceInitialize(nullptr);
